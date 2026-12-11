@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'src/account.dart';
+import 'src/app_theme.dart';
 import 'src/note_store.dart';
 import 'src/notes_page.dart';
 
@@ -40,18 +41,14 @@ Future<void> main() async {
       firestore.useFirestoreEmulator('127.0.0.1', 8080);
       FirebaseFunctions.instance.useFunctionsEmulator('127.0.0.1', 5001);
     }
-    runApp(const PapertrailApp());
+    runApp(const PaperNotesApp());
   } catch (error) {
-    runApp(
-      MaterialApp(
-        home: Scaffold(body: Center(child: Text('Setup error: $error'))),
-      ),
-    );
+    runApp(_app(Scaffold(body: Center(child: Text('Setup error: $error')))));
   }
 }
 
-class PapertrailApp extends StatelessWidget {
-  const PapertrailApp({super.key, this.openStore});
+class PaperNotesApp extends StatelessWidget {
+  const PaperNotesApp({super.key, this.openStore});
 
   final Future<NoteStore> Function()? openStore;
 
@@ -86,17 +83,10 @@ class PapertrailApp extends StatelessWidget {
   }
 }
 
-Widget _app(Widget home, {bool dark = false, Key? key}) => MaterialApp(
-  key: key,
-  title: 'Papertrail',
+Widget _app(Widget home, {bool dark = false}) => MaterialApp(
+  title: appName,
   debugShowCheckedModeBanner: false,
-  theme: ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF355F55),
-      brightness: dark ? Brightness.dark : Brightness.light,
-    ),
-    useMaterial3: true,
-  ),
+  theme: paperTheme(dark: dark),
   home: home,
 );
 

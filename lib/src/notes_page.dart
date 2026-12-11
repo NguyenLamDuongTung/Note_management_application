@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'account.dart';
+import 'app_theme.dart';
 import 'note.dart';
 import 'note_actions.dart';
 import 'note_editor.dart';
@@ -345,66 +346,224 @@ class _NotesPageState extends State<NotesPage> {
     }
   });
 
+  void _askAi() => _actions.ai(
+    context,
+    unlocked: Map.of(_unlocked),
+    openNote: _openReference,
+  );
+
+  void _openAccount() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => AccountPage(store: widget.firebase!, user: widget.user!),
+    ),
+  );
+
+  void _selectNotes({required bool shared, String? label}) {
+    setState(() {
+      _showShared = shared;
+      _labelId = label;
+    });
+  }
+
+  Widget _newNoteButton() => FilledButton.icon(
+    onPressed: _busy || _store == null ? null : () => _edit(),
+    icon: const Icon(Icons.add, size: 20),
+    label: const Text('New note'),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final ready = _store != null && !_loadFailed;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Papertrail'),
-        centerTitle: false,
-        actions: [
-          if (widget.firebase != null) ...[
-            IconButton(
-              onPressed: () => _actions.ai(
-                context,
-                unlocked: Map.of(_unlocked),
-                openNote: _openReference,
-              ),
-              tooltip: 'Ask your notes',
-              icon: const Icon(Icons.auto_awesome),
-            ),
-            IconButton(
-              onPressed: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      AccountPage(store: widget.firebase!, user: widget.user!),
+    final colors = Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final desktop = constraints.maxWidth >= 990;
+        return Scaffold(
+          appBar: desktop
+              ? null
+              : AppBar(
+                  titleSpacing: 16,
+                  title: const PaperBrand(),
+                  actions: [
+                    if (widget.firebase != null) ...[
+                      IconButton(
+                        onPressed: _askAi,
+                        tooltip: 'Ask your notes',
+                        icon: const Icon(Icons.auto_awesome_outlined),
+                      ),
+                      PopupMenuButton<String>(
+                        tooltip: 'Account menu',
+                        onSelected: (action) {
+                          if (action == 'profile') {
+                            _openAccount();
+                          } else {
+                            FirebaseAuth.instance.signOut();
+                          }
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: 'profile',
+                            child: Text('Profile and preferences'),
+                          ),
+                          PopupMenuItem(
+                            value: 'sign-out',
+                            child: Text('Sign out'),
+                          ),
+                        ],
+                        icon: const Icon(Icons.account_circle_outlined),
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                  ],
+                  bottom: PreferredSize(
+                    preferredSize: const Size.fromHeight(1),
+                    child: Divider(height: 1, color: colors.outlineVariant),
+                  ),
                 ),
-              ),
-              tooltip: 'Profile and preferences',
-              icon: const Icon(Icons.person_outline),
+          body: SafeArea(
+            child: Row(
+              children: [
+                if (desktop) _sidebar(),
+                Expanded(child: _buildBody(desktop: desktop)),
+              ],
             ),
-            IconButton(
-              onPressed: () => FirebaseAuth.instance.signOut(),
-              tooltip: 'Sign out',
-              icon: const Icon(Icons.logout),
-            ),
-          ],
-          if (ready)
-            IconButton(
-              onPressed: _busy
-                  ? null
-                  : () {
-                      final next = !_grid;
-                      setState(() => _grid = next);
-                      _perform((store) => store.saveGridView(next));
-                    },
-              tooltip: _grid ? 'Switch to list view' : 'Switch to grid view',
-              icon: Icon(_grid ? Icons.view_list : Icons.grid_view),
-            ),
-        ],
-      ),
-      floatingActionButton: ready
-          ? FloatingActionButton.extended(
-              onPressed: _busy ? null : () => _edit(),
-              icon: const Icon(Icons.add),
-              label: const Text('New note'),
-            )
-          : null,
-      body: _buildBody(),
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildBody() {
+  Widget _sidebar() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      width: 242,
+      decoration: BoxDecoration(
+        border: Border(right: BorderSide(color: colors.outlineVariant)),
+      ),
+      child: Material(
+        color: colors.surface,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(22, 24, 18, 22),
+              child: PaperBrand(),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _newNoteButton(),
+            ),
+            const SizedBox(height: 16),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  _navigationTile(
+                    icon: Icons.folder_open_outlined,
+                    label: 'My notes',
+                    selected: !_showShared && _labelId == null,
+                    onTap: () => _selectNotes(shared: false),
+                  ),
+                  if (widget.firebase != null) ...[
+                    _navigationTile(
+                      icon: Icons.people_outline,
+                      label: 'Shared with me',
+                      selected: _showShared,
+                      onTap: () => _selectNotes(shared: true),
+                    ),
+                    _navigationTile(
+                      icon: Icons.auto_awesome_outlined,
+                      label: 'Ask your notes',
+                      onTap: _askAi,
+                    ),
+                    const Divider(height: 26),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Labels',
+                              style: theme.textTheme.labelLarge,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'New label',
+                            onPressed: _renameLabel,
+                            icon: const Icon(Icons.add, size: 19),
+                          ),
+                        ],
+                      ),
+                    ),
+                    for (final entry in _labels.entries)
+                      _navigationTile(
+                        icon: Icons.label_outline,
+                        label: entry.value,
+                        selected: !_showShared && _labelId == entry.key,
+                        onTap: () => _selectNotes(
+                          shared: false,
+                          label: _labelId == entry.key ? null : entry.key,
+                        ),
+                        trailing: IconButton(
+                          tooltip: 'Manage label',
+                          icon: const Icon(Icons.more_horiz, size: 19),
+                          onPressed: () => _manageLabel(entry.key),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+            if (widget.firebase != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                child: Column(
+                  children: [
+                    const Divider(),
+                    _navigationTile(
+                      icon: Icons.account_circle_outlined,
+                      label: 'Profile and preferences',
+                      onTap: _openAccount,
+                    ),
+                    _navigationTile(
+                      icon: Icons.logout,
+                      label: 'Sign out',
+                      onTap: () => FirebaseAuth.instance.signOut(),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _navigationTile({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool selected = false,
+    Widget? trailing,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return ListTile(
+      dense: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      minLeadingWidth: 20,
+      horizontalTitleGap: 10,
+      selected: selected,
+      selectedTileColor: colors.primaryContainer,
+      selectedColor: colors.onPrimaryContainer,
+      leading: Icon(icon, size: 19),
+      title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: trailing,
+      onTap: onTap,
+    );
+  }
+
+  Widget _buildBody({required bool desktop}) {
     if (_loadFailed) {
       return Center(
         child: Column(
@@ -431,134 +590,134 @@ class _NotesPageState extends State<NotesPage> {
             (note) => _labelId == null || note.labelIds.contains(_labelId),
           );
     final notes = visibleNotes(active, _query);
-    return Center(
+    final inset = desktop ? 36.0 : 18.0;
+    final theme = Theme.of(context);
+    return Align(
+      alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1120),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.firebase != null) ...[
-              if (!_verified)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Card(
-                    color: Theme.of(context).colorScheme.tertiaryContainer,
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Wrap(
-                        spacing: 12,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+        constraints: const BoxConstraints(maxWidth: 1280),
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(inset, desktop ? 30 : 20, inset, 18),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.firebase != null && !_verified) ...[
+                      _verificationBanner(),
+                      const SizedBox(height: 18),
+                    ],
+                    if (!desktop && widget.firebase != null) ...[
+                      Wrap(
+                        spacing: 8,
                         children: [
-                          const Text(
-                            'Verify your email to activate your account.',
+                          ChoiceChip(
+                            label: const Text('My notes'),
+                            selected: !_showShared,
+                            onSelected: (_) => _selectNotes(shared: false),
                           ),
-                          TextButton(
-                            onPressed: _checking
-                                ? null
-                                : () => _verification(resend: true),
-                            child: const Text('Resend email'),
-                          ),
-                          TextButton(
-                            onPressed: _checking
-                                ? null
-                                : () => _verification(resend: false),
-                            child: const Text('Check status'),
+                          ChoiceChip(
+                            label: const Text('Shared with me'),
+                            selected: _showShared,
+                            onSelected: (_) => _selectNotes(shared: true),
                           ),
                         ],
                       ),
+                      const SizedBox(height: 16),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _showShared
+                                ? 'Shared with me'
+                                : _labels[_labelId] ?? 'All notes',
+                            style: desktop
+                                ? theme.textTheme.headlineLarge
+                                : theme.textTheme.headlineMedium,
+                          ),
+                        ),
+                        if (!desktop) ...[
+                          const SizedBox(width: 8),
+                          _newNoteButton(),
+                        ],
+                      ],
                     ),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('My notes'),
-                      selected: !_showShared,
-                      onSelected: (_) => setState(() => _showShared = false),
+                    const SizedBox(height: 7),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 14,
+                      runSpacing: 5,
+                      children: [
+                        Text(
+                          '${notes.length} ${notes.length == 1 ? 'note' : 'notes'}',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (_syncStatus case final status?)
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              status,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                    ChoiceChip(
-                      label: const Text('Shared with me'),
-                      selected: _showShared,
-                      onSelected: (_) => setState(() => _showShared = true),
-                    ),
+                    const SizedBox(height: 20),
+                    _searchBar(),
+                    if (!desktop && !_showShared && widget.firebase != null)
+                      _mobileLabels(),
                   ],
                 ),
               ),
-              if (!_showShared)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      for (final entry in _labels.entries)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: InputChip(
-                            label: Text(entry.value),
-                            selected: _labelId == entry.key,
-                            onSelected: (selected) => setState(
-                              () => _labelId = selected ? entry.key : null,
-                            ),
-                            deleteIcon: const Icon(Icons.more_horiz),
-                            deleteButtonTooltipMessage: 'Manage label',
-                            onDeleted: () => _manageLabel(entry.key),
-                          ),
-                        ),
-                      TextButton.icon(
-                        onPressed: _renameLabel,
-                        icon: const Icon(Icons.add),
-                        label: const Text('Label'),
-                      ),
-                    ],
-                  ),
-                ),
-              if (_syncStatus case final status?)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      status,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ),
-            ],
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: TextField(
-                onChanged: (value) {
-                  _searchTimer?.cancel();
-                  _searchTimer = Timer(
-                    Duration(milliseconds: widget.firebase == null ? 0 : 250),
-                    () {
-                      if (mounted) setState(() => _query = value);
-                    },
-                  );
-                },
-                decoration: const InputDecoration(
-                  labelText: 'Search notes',
-                  prefixIcon: Icon(Icons.search),
-                  border: OutlineInputBorder(),
-                ),
-              ),
             ),
-            Expanded(
-              child: notes.isEmpty
-                  ? Center(
-                      child: Text(
-                        _query.trim().isEmpty
-                            ? (_showShared
-                                  ? 'No notes have been shared with you.'
-                                  : 'Create your first note.')
-                            : 'No matching notes.',
-                      ),
-                    )
-                  : _buildNotes(notes),
+            if (notes.isEmpty)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(inset, 8, inset, 28),
+                sliver: SliverToBoxAdapter(child: _emptyNotes()),
+              )
+            else
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(inset, 0, inset, 28),
+                sliver: _notesSliver(notes),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _verificationBanner() {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      color: colors.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 6, 10, 6),
+        child: Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Icon(
+              Icons.mark_email_unread_outlined,
+              size: 19,
+              color: colors.onTertiaryContainer,
+            ),
+            Text(
+              'Verify your email to activate your account.',
+              style: TextStyle(color: colors.onTertiaryContainer),
+            ),
+            TextButton(
+              onPressed: _checking ? null : () => _verification(resend: true),
+              child: const Text('Resend email'),
+            ),
+            TextButton(
+              onPressed: _checking ? null : () => _verification(resend: false),
+              child: const Text('Check status'),
             ),
           ],
         ),
@@ -566,106 +725,277 @@ class _NotesPageState extends State<NotesPage> {
     );
   }
 
-  Widget _buildNotes(List<Note> notes) {
-    const padding = EdgeInsets.fromLTRB(16, 0, 16, 88);
-    if (_grid) {
-      return GridView.builder(
-        padding: padding,
-        itemCount: notes.length,
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 370,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          mainAxisExtent: 160,
+  Widget _mobileLabels() => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final entry in _labels.entries)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: InputChip(
+                label: Text(entry.value),
+                selected: _labelId == entry.key,
+                onSelected: (selected) => _selectNotes(
+                  shared: false,
+                  label: selected ? entry.key : null,
+                ),
+                deleteIcon: const Icon(Icons.more_horiz),
+                deleteButtonTooltipMessage: 'Manage label',
+                onDeleted: () => _manageLabel(entry.key),
+              ),
+            ),
+          TextButton.icon(
+            onPressed: _renameLabel,
+            icon: const Icon(Icons.add),
+            label: const Text('Label'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _searchBar() {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            onChanged: (value) {
+              _searchTimer?.cancel();
+              _searchTimer = Timer(
+                Duration(milliseconds: widget.firebase == null ? 0 : 250),
+                () {
+                  if (mounted) setState(() => _query = value);
+                },
+              );
+            },
+            decoration: const InputDecoration(
+              labelText: 'Search notes',
+              prefixIcon: Icon(Icons.search, size: 21),
+            ),
+          ),
         ),
-        itemBuilder: (_, index) => _buildCard(notes[index]),
+        const SizedBox(width: 10),
+        IconButton(
+          style: IconButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            backgroundColor: colors.surface,
+            foregroundColor: colors.onSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: colors.outlineVariant),
+            ),
+          ),
+          onPressed: _busy
+              ? null
+              : () {
+                  final next = !_grid;
+                  setState(() => _grid = next);
+                  _perform((store) => store.saveGridView(next));
+                },
+          tooltip: _grid ? 'Switch to list view' : 'Switch to grid view',
+          icon: Icon(
+            _grid ? Icons.view_list_outlined : Icons.grid_view_outlined,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _emptyNotes() {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 52),
+        child: Column(
+          children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundColor: theme.colorScheme.primaryContainer,
+              foregroundColor: theme.colorScheme.onPrimaryContainer,
+              child: Icon(
+                _query.trim().isEmpty ? Icons.article_outlined : Icons.search,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              _query.trim().isNotEmpty
+                  ? 'No matching notes.'
+                  : _showShared
+                  ? 'No notes have been shared with you.'
+                  : _labelId != null
+                  ? 'No notes with this label.'
+                  : 'Create your first note.',
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _notesSliver(List<Note> notes) {
+    if (_grid) {
+      return SliverGrid(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 400,
+          mainAxisSpacing: 14,
+          crossAxisSpacing: 14,
+          mainAxisExtent: 206,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          (_, index) => _buildCard(notes[index]),
+          childCount: notes.length,
+        ),
       );
     }
-    return ListView.builder(
-      padding: padding,
-      itemCount: notes.length,
-      itemBuilder: (_, index) => _buildCard(notes[index]),
+    return SliverList(
+      delegate: SliverChildBuilderDelegate(
+        (_, index) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: _buildCard(notes[index]),
+        ),
+        childCount: notes.length,
+      ),
     );
   }
 
   Widget _buildCard(Note note) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final firebase = widget.firebase;
     final recipient = firebase == null
         ? null
         : note.members[firebase.uid] as Map?;
-    final date = DateTime.tryParse(recipient?['at'] as String? ?? '');
+    final sharedAt = DateTime.tryParse(recipient?['at'] as String? ?? '');
+    final formatter = MaterialLocalizations.of(context);
+    final date = sharedAt ?? note.updatedAt;
+    final subtitle = recipient == null
+        ? formatter.formatShortDate(date.toLocal())
+        : '${recipient['role'] == 'edit' ? 'Can edit' : 'Can view'} · ${recipient['by']} · ${formatter.formatShortDate(date.toLocal())}';
+    final preview = Text(
+      note.locked ? 'Enter the note password to open' : note.content,
+      maxLines: _grid ? 2 : 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: colors.onSurfaceVariant,
+      ),
+    );
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: ListTile(
+      child: InkWell(
         onTap: _busy ? null : () => _edit(note),
-        title: Text(
-          note.locked ? 'Protected note' : note.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(
-          [
-            if (note.locked)
-              'Enter the note password to open'
-            else
-              note.content,
-            if (recipient != null)
-              '${recipient['role'] == 'edit' ? 'Can edit' : 'Can view'} · ${recipient['by']} · ${date == null ? '' : MaterialLocalizations.of(context).formatShortDate(date.toLocal())}',
-          ].join('\n'),
-          maxLines: _grid ? 3 : 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        leading: Wrap(
-          spacing: 4,
-          children: [
-            if (note.pinnedAt != null)
-              const Tooltip(
-                message: 'Pinned',
-                child: Icon(Icons.push_pin, size: 18),
-              ),
-            if (note.locked)
-              const Tooltip(
-                message: 'Password protected',
-                child: Icon(Icons.lock_outline, size: 18),
-              ),
-            if (note.members.isNotEmpty)
-              const Tooltip(
-                message: 'Shared',
-                child: Icon(Icons.people_outline, size: 18),
-              ),
-          ],
-        ),
-        trailing: firebase != null && !firebase.owns(note)
-            ? null
-            : PopupMenuButton<String>(
-                enabled: !_busy,
-                tooltip: 'Note actions',
-                onSelected: (action) {
-                  switch (action) {
-                    case 'pin':
-                      _perform(
-                        (store) => firebase == null
-                            ? store.save(note.togglePin(DateTime.now()))
-                            : firebase.togglePin(note),
-                      );
-                    case 'labels':
-                      _assignLabels(note);
-                    case 'delete':
-                      _delete(note);
-                  }
-                },
-                itemBuilder: (_) => [
-                  if (!note.locked)
-                    PopupMenuItem(
-                      value: 'pin',
-                      child: Text(note.pinnedAt == null ? 'Pin' : 'Unpin'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 12, 13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: _grid ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(9),
                     ),
-                  if (firebase != null && !note.locked)
-                    const PopupMenuItem(value: 'labels', child: Text('Labels')),
-                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    child: Icon(
+                      note.locked ? Icons.lock_outline : Icons.article_outlined,
+                      size: 18,
+                      color: colors.onPrimaryContainer,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (note.pinnedAt != null)
+                    const _NoteIndicator(
+                      icon: Icons.push_pin_outlined,
+                      label: 'Pinned',
+                    ),
+                  if (note.locked)
+                    const _NoteIndicator(
+                      icon: Icons.lock_outline,
+                      label: 'Password protected',
+                    ),
+                  if (note.members.isNotEmpty)
+                    const _NoteIndicator(
+                      icon: Icons.people_outline,
+                      label: 'Shared',
+                    ),
+                  if (firebase == null || firebase.owns(note)) _noteMenu(note),
                 ],
               ),
+              const SizedBox(height: 7),
+              Text(
+                note.locked ? 'Protected note' : note.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              if (_grid) Expanded(child: preview) else preview,
+              const SizedBox(height: 8),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
+
+  Widget _noteMenu(Note note) {
+    final firebase = widget.firebase;
+    return PopupMenuButton<String>(
+      enabled: !_busy,
+      tooltip: 'Note actions',
+      icon: const Icon(Icons.more_horiz),
+      onSelected: (action) {
+        switch (action) {
+          case 'pin':
+            _perform(
+              (store) => firebase == null
+                  ? store.save(note.togglePin(DateTime.now()))
+                  : firebase.togglePin(note),
+            );
+          case 'labels':
+            _assignLabels(note);
+          case 'delete':
+            _delete(note);
+        }
+      },
+      itemBuilder: (_) => [
+        if (!note.locked)
+          PopupMenuItem(
+            value: 'pin',
+            child: Text(note.pinnedAt == null ? 'Pin' : 'Unpin'),
+          ),
+        if (firebase != null && !note.locked)
+          const PopupMenuItem(value: 'labels', child: Text('Labels')),
+        const PopupMenuItem(value: 'delete', child: Text('Delete')),
+      ],
+    );
+  }
+}
+
+class _NoteIndicator extends StatelessWidget {
+  const _NoteIndicator({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 6),
+    child: Tooltip(message: label, child: Icon(icon, size: 17)),
+  );
 }
