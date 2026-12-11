@@ -5,6 +5,7 @@
   },
   "functions": {"source": "functions", "runtime": "nodejs22"},
   "hosting": {
+    "site": "note-management-application-2026",
     "public": "build/web",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [{"source": "**", "destination": "/index.html"}]
