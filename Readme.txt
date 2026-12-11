@@ -1,4 +1,4 @@
-PAPERTRAIL | FLUTTER WEB
+PAPER NOTES | FLUTTER WEB
 
 Repository
 https://github.com/NguyenLamDuongTung/Note_management_application

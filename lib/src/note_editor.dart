@@ -337,91 +337,149 @@ class _NoteEditorState extends State<NoteEditor> {
                 ),
           ],
         ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: _unavailable
-                ? const Center(
-                    child: Text('Your access changed. Close this editor.'),
-                  )
-                : ListView(
-                    padding: const EdgeInsets.all(20),
+        body: _unavailable
+            ? const Center(
+                child: Text('Your access changed. Close this editor.'),
+              )
+            : Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 870),
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 28,
+                    ),
                     children: [
-                      TextField(
-                        controller: _title,
-                        maxLength: 160,
-                        onChanged: _scheduleSave,
-                        readOnly: _closing || _readOnly,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Title',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: _content,
-                        maxLength: 50000,
-                        style: TextStyle(fontSize: widget.fontSize),
-                        onChanged: _scheduleSave,
-                        readOnly: _closing || _readOnly,
-                        minLines: 8,
-                        maxLines: null,
-                        keyboardType: TextInputType.multiline,
-                        decoration: const InputDecoration(
-                          labelText: 'Content',
-                          alignLabelWithHint: true,
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      if (_unavailable)
-                        const Text(
-                          'Your access or the note protection changed. Close this editor.',
-                        )
-                      else
-                        StreamBuilder<String>(
-                          stream: _firebase?.sync.changes.stream,
-                          builder: (context, _) =>
-                              Semantics(liveRegion: true, child: Text(_status)),
-                        ),
-                      if (_conflict)
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            TextButton(
-                              onPressed: () {
-                                final remote = _remote!;
-                                setState(() {
-                                  _conflict = false;
-                                  _saved = remote;
-                                  _title.text = remote.title;
-                                  _content.text = remote.content;
-                                });
-                              },
-                              child: const Text('Use synced version'),
-                            ),
-                            TextButton(
-                              onPressed: () {
-                                setState(() => _conflict = false);
-                                unawaited(_flush());
-                              },
-                              child: const Text('Keep my version'),
-                            ),
-                          ],
-                        ),
-                      if (_saveFailed && _valid)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton(
-                            onPressed: _closing ? null : _flush,
-                            child: const Text('Retry'),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(22),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TextField(
+                                controller: _title,
+                                maxLength: 160,
+                                onChanged: _scheduleSave,
+                                readOnly: _closing || _readOnly,
+                                textInputAction: TextInputAction.next,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineMedium,
+                                decoration: const InputDecoration(
+                                  labelText: 'Title',
+                                  hintText: 'Give your note a title',
+                                  alignLabelWithHint: true,
+                                  counterText: '',
+                                  contentPadding: EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                ),
+                              ),
+                              const Divider(height: 26),
+                              TextField(
+                                controller: _content,
+                                maxLength: 50000,
+                                style: TextStyle(
+                                  fontSize: widget.fontSize,
+                                  height: 1.55,
+                                ),
+                                onChanged: _scheduleSave,
+                                readOnly: _closing || _readOnly,
+                                minLines: 10,
+                                maxLines: null,
+                                keyboardType: TextInputType.multiline,
+                                decoration: const InputDecoration(
+                                  labelText: 'Content',
+                                  hintText: 'Start writing…',
+                                  alignLabelWithHint: true,
+                                  contentPadding: EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                ),
+                              ),
+                              const Divider(height: 24),
+                              StreamBuilder<String>(
+                                stream: _firebase?.sync.changes.stream,
+                                builder: (context, _) {
+                                  final theme = Theme.of(context);
+                                  return Semantics(
+                                    liveRegion: true,
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          _saveFailed || _conflict
+                                              ? Icons.error_outline
+                                              : Icons.cloud_outlined,
+                                          size: 18,
+                                          color: theme
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            _status,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: theme
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                              if (_conflict)
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    TextButton(
+                                      onPressed: () {
+                                        final remote = _remote!;
+                                        setState(() {
+                                          _conflict = false;
+                                          _saved = remote;
+                                          _title.text = remote.title;
+                                          _content.text = remote.content;
+                                        });
+                                      },
+                                      child: const Text('Use synced version'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () {
+                                        setState(() => _conflict = false);
+                                        unawaited(_flush());
+                                      },
+                                      child: const Text('Keep my version'),
+                                    ),
+                                  ],
+                                ),
+                              if (_saveFailed && _valid)
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: TextButton(
+                                    onPressed: _closing ? null : _flush,
+                                    child: const Text('Retry'),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
+                      ),
                     ],
                   ),
-          ),
-        ),
+                ),
+              ),
       ),
     );
   }
