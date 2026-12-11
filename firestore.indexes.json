@@ -1,0 +1,10 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {"collectionGroup":"notes","fieldPath":"content","indexes":[]},
+    {"collectionGroup":"notes","fieldPath":"members","indexes":[]},
+    {"collectionGroup":"noteSecrets","fieldPath":"content","indexes":[]},
+    {"collectionGroup":"attachments","fieldPath":"bytes","indexes":[]},
+    {"collectionGroup":"users","fieldPath":"avatar","indexes":[]}
+  ]
+}
