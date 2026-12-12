@@ -115,15 +115,24 @@ exports.shareNote = action(async (uid, input) => {
   const role = input.role;
   if (!['read', 'edit', 'remove'].includes(role)) throw new HttpsError('invalid-argument', 'Invalid permission.');
   await db.runTransaction((t) => authorized(t, uid, input, 'owner'));
+  const auth = getAuth();
+  const owner = await auth.getUser(uid);
+  if (role !== 'remove' && !owner.emailVerified) {
+    throw new HttpsError('failed-precondition', 'Verify your email before sharing a note.');
+  }
   let recipient;
-  let owner;
   try {
-    [recipient, owner] = await Promise.all([getAuth().getUserByEmail(email), getAuth().getUser(uid)]);
+    recipient = await auth.getUserByEmail(email);
   } catch (error) {
     if (error.code === 'auth/user-not-found') throw new HttpsError('not-found', 'No account is registered with this email.');
     throw error;
   }
-  if (recipient.uid === uid || recipient.disabled) throw new HttpsError('invalid-argument', 'Choose another active account.');
+  if (recipient.uid === uid || (recipient.disabled && role !== 'remove')) {
+    throw new HttpsError('invalid-argument', 'Choose another active account.');
+  }
+  if (role !== 'remove' && !recipient.emailVerified) {
+    throw new HttpsError('failed-precondition', 'Ask the recipient to verify their email before you share this note.');
+  }
   await db.runTransaction(async (t) => {
     const {ref, note} = await authorized(t, uid, input, 'owner');
     const members = {...note.members};

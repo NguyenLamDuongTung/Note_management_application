@@ -45,6 +45,16 @@ create a different account in each one.
   firebase deploy --only firestore,functions --project YOUR_PROJECT_ID
   flutter run -d chrome --dart-define-from-file=firebase-web.json
 
+To share a note, open its menu and choose Share by email. Enter the verified
+email of another Paper Notes account and choose Can view or Can edit. The
+recipient signs in with that account and opens Shared with me. Sharing grants
+in-app access. Firebase Authentication sends verification emails.
+
+If Firestore is already configured and you only need to deploy the sharing
+function, run the following command on a Blaze project:
+
+  firebase deploy --only functions:shareNote --project YOUR_PROJECT_ID
+
 3. Build and publish the web release
 
   flutter build web --release --no-wasm-dry-run --dart-define-from-file=firebase-web.json

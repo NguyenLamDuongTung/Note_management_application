@@ -39,6 +39,9 @@ class _NotesPageState extends State<NotesPage> {
   bool _loadFailed = false;
   List<Note> _shared = [];
   bool _showShared = false;
+  bool _sharedReady = false;
+  String? _sharedError;
+  AppLifecycleListener? _emailLifecycle;
   bool _verified = false;
   bool _checking = false;
   String? _labelId;
@@ -61,6 +64,7 @@ class _NotesPageState extends State<NotesPage> {
 
   @override
   void dispose() {
+    _emailLifecycle?.dispose();
     _searchTimer?.cancel();
     _searchFocus.dispose();
     for (final sub in _subscriptions) {
@@ -95,7 +99,33 @@ class _NotesPageState extends State<NotesPage> {
     _verified = widget.user?.emailVerified ?? false;
     _syncStatus = 'Connecting…';
     _listen(store.watchOwned(), (notes) => _notes = notes);
-    _listen(store.watchShared(), (notes) => _shared = notes);
+    _subscriptions.add(
+      store.watchShared().listen(
+        (notes) {
+          if (!mounted) return;
+          setState(() {
+            _shared = notes ?? [];
+            _sharedReady = notes != null;
+            _sharedError = null;
+          });
+        },
+        onError: (Object error) {
+          if (!mounted) return;
+          setState(() {
+            _shared = [];
+            _sharedReady = false;
+            _sharedError = 'Could not load shared notes. Reload and try again.';
+          });
+        },
+      ),
+    );
+    _emailLifecycle = AppLifecycleListener(
+      onResume: () {
+        if (!_verified && widget.user != null) {
+          unawaited(_verification(resend: false, silent: true));
+        }
+      },
+    );
     _listen(store.sync.changes.stream, (status) => _syncStatus = status);
     _listen(store.labels.snapshots(), (snapshot) {
       _labels = {
@@ -172,30 +202,52 @@ class _NotesPageState extends State<NotesPage> {
     if (mounted && widget.firebase == null) await _load();
   }
 
-  Future<void> _verification({required bool resend}) async {
-    if (_checking) return;
+  Future<void> _verification({
+    required bool resend,
+    bool silent = false,
+  }) async {
+    final user = widget.user;
+    if (_checking || user == null) return;
     setState(() => _checking = true);
     try {
-      if (resend) await widget.user!.sendEmailVerification();
-      await widget.user!.reload();
+      await user.reload();
+      final current = FirebaseAuth.instance.currentUser;
+      if (!mounted || current == null || current.uid != user.uid) return;
+      final verified = current.emailVerified;
+      if (verified) await current.getIdToken(true);
+      if (resend && !verified) await current.sendEmailVerification();
       if (!mounted) return;
-      setState(
-        () => _verified =
-            FirebaseAuth.instance.currentUser?.emailVerified ?? false,
-      );
-      if (resend) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Verification email sent.')),
-        );
+      setState(() => _verified = verified);
+      if (!silent) {
+        final message = verified
+            ? 'Your email is verified.'
+            : resend
+            ? 'Verification email sent. Check your inbox or spam folder.'
+            : 'Email is still unverified. Open the link in your inbox, then check again.';
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted && !silent) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(errorMessage(error))));
       }
     } finally {
       if (mounted) setState(() => _checking = false);
     }
+  }
+
+  Future<void> _shareNote(Note note) async {
+    final password = note.locked
+        ? await _actions.prompt(
+            context,
+            'Share a protected note',
+            'Note password',
+            secret: true,
+          )
+        : null;
+    if (!mounted || (note.locked && password == null)) return;
+    await _actions.share(context, note, password);
   }
 
   Future<void> _renameLabel([String? id]) async {
@@ -650,21 +702,31 @@ class _NotesPageState extends State<NotesPage> {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              'Verify your email to activate your account.',
-              style: TextStyle(
-                color: scheme.onErrorContainer,
-                fontWeight: FontWeight.w500,
-              ),
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Verify your email to share notes.',
+                  style: TextStyle(
+                    color: scheme.onErrorContainer,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                TextButton(
+                  onPressed: _checking
+                      ? null
+                      : () => _verification(resend: true),
+                  child: const Text('Resend email'),
+                ),
+                TextButton(
+                  onPressed: _checking
+                      ? null
+                      : () => _verification(resend: false),
+                  child: const Text('Check status'),
+                ),
+              ],
             ),
-          ),
-          TextButton(
-            onPressed: _checking ? null : () => _verification(resend: true),
-            child: const Text('Resend email'),
-          ),
-          TextButton(
-            onPressed: _checking ? null : () => _verification(resend: false),
-            child: const Text('Check status'),
           ),
         ],
       ),
@@ -837,7 +899,12 @@ class _NotesPageState extends State<NotesPage> {
               ),
             const SizedBox(height: 4),
             Expanded(
-              child: notes.isEmpty
+              child: _showShared && !_sharedReady
+                  ? _EmptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: _sharedError ?? 'Connecting to load shared notes…',
+                    )
+                  : notes.isEmpty
                   ? _query.trim().isNotEmpty
                         ? const _EmptyState(
                             icon: Icons.search_off,
@@ -966,6 +1033,8 @@ class _NotesPageState extends State<NotesPage> {
                         ? store.save(note.togglePin(DateTime.now()))
                         : firebase.togglePin(note),
                   );
+                case 'share':
+                  _shareNote(note);
                 case 'labels':
                   _assignLabels(note);
                 case 'delete':
@@ -973,6 +1042,15 @@ class _NotesPageState extends State<NotesPage> {
               }
             },
             itemBuilder: (_) => [
+              if (firebase != null)
+                const PopupMenuItem(
+                  value: 'share',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.person_add_alt_outlined),
+                    title: Text('Share by email'),
+                  ),
+                ),
               if (!note.locked)
                 PopupMenuItem(
                   value: 'pin',
