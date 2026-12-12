@@ -571,18 +571,46 @@ class _AiDialogState extends State<_AiDialog> {
             if (_busy) const LinearProgressIndicator(),
             if (_error case final error?) Text(error),
             if (_result case final result?) ...[
-              SelectableText(result['answer'] as String),
-              for (final source
-                  in (result['sources'] as List? ?? []).cast<Map>())
-                TextButton(
-                  onPressed: widget.openNote == null
-                      ? null
-                      : () {
-                          Navigator.pop(context);
-                          widget.openNote!(source['id'] as String);
-                        },
-                  child: Text(source['title'] as String),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(12),
                 ),
+                child: SelectableText(
+                  result['answer'] as String,
+                  style: const TextStyle(height: 1.5),
+                ),
+              ),
+              if (widget.note == null &&
+                  (result['sources'] as List? ?? []).isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text('Sources', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final source
+                        in (result['sources'] as List? ?? []).cast<Map>())
+                      ActionChip(
+                        avatar: const Icon(
+                          Icons.description_outlined,
+                          size: 18,
+                        ),
+                        label: Text(source['title'] as String),
+                        tooltip: 'Open note',
+                        onPressed: widget.openNote == null
+                            ? null
+                            : () {
+                                Navigator.pop(context);
+                                widget.openNote!(source['id'] as String);
+                              },
+                      ),
+                  ],
+                ),
+              ],
             ],
           ],
         ),

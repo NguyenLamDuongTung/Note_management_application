@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:papertrail_notes/main.dart';
 import 'package:papertrail_notes/src/account.dart';
-import 'package:papertrail_notes/src/app_theme.dart';
 import 'package:papertrail_notes/src/note.dart';
 import 'package:papertrail_notes/src/note_store.dart';
 
@@ -72,7 +71,7 @@ void main() {
     await startApp(tester);
 
     expect(find.text('Paper Notes'), findsOneWidget);
-    expect(find.text('My notes'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Notes'), findsOneWidget);
     expect(find.text('New note'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
@@ -80,7 +79,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Paper Notes'), findsOneWidget);
-    expect(find.text('My notes'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Notes'), findsNothing);
     expect(find.text('New note'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Search notes'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -92,7 +91,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(360, 740));
     await tester.pumpWidget(
-      MaterialApp(theme: paperTheme(dark: false), home: const AuthPage()),
+      MaterialApp(theme: appTheme(Brightness.light), home: const AuthPage()),
     );
 
     expect(find.text('Sign in'), findsOneWidget);
