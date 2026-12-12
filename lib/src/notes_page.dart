@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'account.dart';
+import 'app_theme.dart';
 import 'note.dart';
 import 'note_actions.dart';
 import 'note_editor.dart';
@@ -904,9 +905,7 @@ class _NotesPageState extends State<NotesPage> {
         : note.members[firebase.uid] as Map?;
     final sharedDate = DateTime.tryParse(recipient?['at'] as String? ?? '');
     final localizations = MaterialLocalizations.of(context);
-    final labelNames = [
-      for (final id in note.labelIds) ?_labels[id],
-    ];
+    final labelNames = [for (final id in note.labelIds) ?_labels[id]];
 
     Widget statusIcon(IconData icon, String message, {Color? color}) => Tooltip(
       message: message,
@@ -1139,10 +1138,14 @@ class _Brand extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 10),
-        Text(
-          'Papertrail',
-          style: Theme.of(context).textTheme.titleLarge
-              ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3),
+        Flexible(
+          child: Text(
+            appName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3),
+          ),
         ),
       ],
     );

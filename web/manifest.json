@@ -1,10 +1,10 @@
 {
-    "name": "Papertrail",
-    "short_name": "Papertrail",
+    "name": "Paper Notes",
+    "short_name": "Paper Notes",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#355F55",
-    "theme_color": "#355F55",
+    "background_color": "#244D3E",
+    "theme_color": "#244D3E",
     "description": "Personal and shared notes.",
     "prefer_related_applications": false,
     "icons": [

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:papertrail_notes/main.dart';
+import 'package:papertrail_notes/src/account.dart';
 import 'package:papertrail_notes/src/note.dart';
 import 'package:papertrail_notes/src/note_store.dart';
 
@@ -36,7 +37,7 @@ void main() {
   setUp(() => store = MemoryNoteStore());
 
   Future<void> startApp(WidgetTester tester) async {
-    await tester.pumpWidget(PapertrailApp(openStore: () async => store));
+    await tester.pumpWidget(PaperNotesApp(openStore: () async => store));
     await tester.pumpAndSettle();
   }
 
@@ -60,6 +61,49 @@ void main() {
 
     expect(store.notes.values.single.title, 'Plan');
     expect(find.text('Saved on this device'), findsOneWidget);
+  });
+
+  testWidgets('the workspace adapts between desktop and a narrow viewport', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    await startApp(tester);
+
+    expect(find.text('Paper Notes'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Notes'), findsOneWidget);
+    expect(find.text('New note'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.binding.setSurfaceSize(const Size(360, 740));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Paper Notes'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Notes'), findsNothing);
+    expect(find.text('New note'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Search notes'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the sign-in and registration forms fit a narrow viewport', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(360, 740));
+    await tester.pumpWidget(
+      MaterialApp(theme: appTheme(Brightness.light), home: const AuthPage()),
+    );
+
+    expect(find.text('Sign in'), findsOneWidget);
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create your account'), findsOneWidget);
+    expect(
+      find.widgetWithText(TextFormField, 'Confirm password'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the grid-to-list switch persists its preference', (

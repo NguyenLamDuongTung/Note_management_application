@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app_theme.dart';
 import 'note_store.dart';
 
 String errorMessage(Object error) => error is FirebaseAuthException
@@ -247,8 +248,9 @@ class _AuthPageState extends State<AuthPage> {
             ),
             const SizedBox(height: 20),
             if (_mode == _Mode.signIn)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     "Don't have an account?",
@@ -333,11 +335,15 @@ class _AuthLogo extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        Text(
-          'Papertrail',
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: onDark ? Colors.white : null,
+        Flexible(
+          child: Text(
+            appName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: onDark ? Colors.white : null,
+            ),
           ),
         ),
       ],
