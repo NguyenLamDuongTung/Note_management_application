@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -254,21 +255,47 @@ class _ShareDialogState extends State<_ShareDialog> {
   String _role = 'read';
   bool _busy = false;
   String? _error;
+  String? _success;
 
   Future<void> _change(String email, String role) async {
     if (_busy) return;
+    email = email.trim();
+    if (role != 'remove' &&
+        (email.length > 254 || !RegExp(r'^[^\s@]+@[^\s@]+$').hasMatch(email))) {
+      setState(() {
+        _success = null;
+        _error = 'Enter the recipient’s email address.';
+      });
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
+      _success = null;
     });
     try {
       await widget.store.call('shareNote', {
         'id': widget.note.id,
         'password': widget.password,
-        'email': email.trim(),
+        'email': email,
         'role': role,
       });
+      if (!mounted) return;
       _email.clear();
+      setState(() {
+        _success = role == 'remove'
+            ? 'Access revoked.'
+            : 'Access saved. The note appears in Shared with me for $email.';
+      });
+    } on FirebaseFunctionsException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = switch (error.code) {
+          'internal' || 'unavailable' || 'deadline-exceeded' =>
+            'Sharing is unavailable. Check your connection and try again.',
+          _ => error.message ?? 'Could not share this note.',
+        };
+      });
     } catch (error) {
       if (mounted) setState(() => _error = errorMessage(error));
     } finally {
@@ -292,8 +319,14 @@ class _ShareDialogState extends State<_ShareDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const Text(
+              'Share with a Paper Notes account that has a verified email.',
+            ),
+            const SizedBox(height: 12),
             TextField(
               controller: _email,
+              enabled: !_busy,
+              onSubmitted: (email) => _change(email, _role),
               keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(labelText: 'Recipient email'),
             ),
@@ -309,7 +342,8 @@ class _ShareDialogState extends State<_ShareDialog> {
               onPressed: _busy ? null : () => _change(_email.text, _role),
               child: const Text('Share'),
             ),
-            if (_error case final error?) Text(error),
+            if ((_error ?? _success) case final message?)
+              Semantics(liveRegion: true, child: Text(message)),
             const SizedBox(height: 12),
             StreamBuilder<Note?>(
               stream: _stream,
@@ -326,6 +360,7 @@ class _ShareDialogState extends State<_ShareDialog> {
                         ),
                         trailing: PopupMenuButton<String>(
                           tooltip: 'Change permission',
+                          enabled: !_busy,
                           onSelected: (role) =>
                               _change(member['email'] as String, role),
                           itemBuilder: (_) => const [

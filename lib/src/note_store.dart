@@ -39,12 +39,12 @@ class FirebaseNoteStore implements NoteStore {
             .toList();
       });
 
-  Stream<List<Note>> watchShared() => notes
+  Stream<List<Note>?> watchShared() => notes
       .where('sharedUids', arrayContains: uid)
       .snapshots(includeMetadataChanges: true)
       .map(
         (snapshot) => snapshot.metadata.isFromCache
-            ? []
+            ? null
             : snapshot.docs
                   .map((doc) => Note.fromMap(doc.id, doc.data()))
                   .toList(),
