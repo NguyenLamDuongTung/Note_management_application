@@ -269,8 +269,63 @@ class _NoteEditorState extends State<NoteEditor> {
     super.dispose();
   }
 
+  Widget _statusPill(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final status = _status;
+    final lower = status.toLowerCase();
+    final (icon, color) = _saveFailed || _unavailable || _conflict
+        ? (Icons.error_outline, scheme.error)
+        : _write != null ||
+              lower.contains('waiting') ||
+              lower.contains('pending')
+        ? (Icons.sync, scheme.secondary)
+        : lower.startsWith('saved') || lower.contains('synced')
+        ? (Icons.cloud_done_outlined, scheme.primary)
+        : lower.contains('cached')
+        ? (Icons.cloud_off_outlined, scheme.tertiary)
+        : (Icons.edit_outlined, scheme.onSurfaceVariant);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 320),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                status,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelMedium
+                    ?.copyWith(color: color),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    InputDecoration plain(String hint) => InputDecoration(
+      hintText: hint,
+      filled: false,
+      counterText: '',
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      contentPadding: EdgeInsets.zero,
+    );
+
     return PopScope<void>(
       canPop: !_dirty && _write == null && !_closing,
       onPopInvokedWithResult: (didPop, _) {
@@ -278,9 +333,19 @@ class _NoteEditorState extends State<NoteEditor> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.note == null ? 'New note' : 'Edit note'),
           leading: BackButton(onPressed: _close),
+          title: Text(widget.note == null ? 'New note' : 'Edit note'),
           actions: [
+            if (_unavailable)
+              const SizedBox.shrink()
+            else
+              Flexible(
+                child: StreamBuilder<String>(
+                  stream: _firebase?.sync.changes.stream,
+                  builder: (context, _) => _statusPill(context),
+                ),
+              ),
+            const SizedBox(width: 8),
             if (_firebase case final store?)
               if (_saved case final note?)
                 PopupMenuButton<String>(
@@ -315,113 +380,216 @@ class _NoteEditorState extends State<NoteEditor> {
                   },
                   itemBuilder: (_) => [
                     if (store.owns(note)) ...[
-                      const PopupMenuItem(value: 'share', child: Text('Share')),
+                      const PopupMenuItem(
+                        value: 'share',
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.person_add_alt_outlined),
+                          title: Text('Share'),
+                        ),
+                      ),
                       PopupMenuItem(
                         value: 'lock',
-                        child: Text(
-                          note.locked
-                              ? 'Manage password'
-                              : 'Protect with password',
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            note.locked ? Icons.lock_reset : Icons.lock_outline,
+                          ),
+                          title: Text(
+                            note.locked
+                                ? 'Manage password'
+                                : 'Protect with password',
+                          ),
                         ),
                       ),
                     ],
                     const PopupMenuItem(
                       value: 'files',
-                      child: Text('Attachments'),
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.attach_file),
+                        title: Text('Attachments'),
+                      ),
                     ),
                     const PopupMenuItem(
                       value: 'summary',
-                      child: Text('AI summary'),
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.auto_awesome_outlined),
+                        title: Text('AI summary'),
+                      ),
                     ),
                   ],
                 ),
+            const SizedBox(width: 8),
           ],
         ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: _unavailable
-                ? const Center(
-                    child: Text('Your access changed. Close this editor.'),
-                  )
-                : ListView(
-                    padding: const EdgeInsets.all(20),
+        body: _unavailable
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      TextField(
-                        controller: _title,
-                        maxLength: 160,
-                        onChanged: _scheduleSave,
-                        readOnly: _closing || _readOnly,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Title',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: _content,
-                        maxLength: 50000,
-                        style: TextStyle(fontSize: widget.fontSize),
-                        onChanged: _scheduleSave,
-                        readOnly: _closing || _readOnly,
-                        minLines: 8,
-                        maxLines: null,
-                        keyboardType: TextInputType.multiline,
-                        decoration: const InputDecoration(
-                          labelText: 'Content',
-                          alignLabelWithHint: true,
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
+                      Icon(Icons.block, size: 48, color: scheme.error),
                       const SizedBox(height: 12),
-                      if (_unavailable)
-                        const Text(
-                          'Your access or the note protection changed. Close this editor.',
-                        )
-                      else
-                        StreamBuilder<String>(
-                          stream: _firebase?.sync.changes.stream,
-                          builder: (context, _) =>
-                              Semantics(liveRegion: true, child: Text(_status)),
-                        ),
-                      if (_conflict)
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            TextButton(
-                              onPressed: () {
-                                final remote = _remote!;
-                                setState(() {
-                                  _conflict = false;
-                                  _saved = remote;
-                                  _title.text = remote.title;
-                                  _content.text = remote.content;
-                                });
-                              },
-                              child: const Text('Use synced version'),
+                      const Text(
+                        'Your access or the note protection changed. Close this editor.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : Column(
+                children: [
+                  if (_conflict)
+                    Container(
+                      width: double.infinity,
+                      color: scheme.tertiaryContainer,
+                      padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.merge_type,
+                                color: scheme.onTertiaryContainer,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                'Someone else changed this note.',
+                                style: TextStyle(
+                                  color: scheme.onTertiaryContainer,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Wrap(
+                            spacing: 4,
+                            children: [
+                              TextButton(
+                                onPressed: () {
+                                  final remote = _remote!;
+                                  setState(() {
+                                    _conflict = false;
+                                    _saved = remote;
+                                    _title.text = remote.title;
+                                    _content.text = remote.content;
+                                  });
+                                },
+                                child: const Text('Use synced version'),
+                              ),
+                              FilledButton.tonal(
+                                onPressed: () {
+                                  setState(() => _conflict = false);
+                                  unawaited(_flush());
+                                },
+                                child: const Text('Keep my version'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (_readOnly)
+                    Container(
+                      width: double.infinity,
+                      color: scheme.secondaryContainer,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.visibility_outlined,
+                            size: 18,
+                            color: scheme.onSecondaryContainer,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'View only. You cannot edit this note.',
+                            style: TextStyle(
+                              color: scheme.onSecondaryContainer,
                             ),
-                            TextButton(
-                              onPressed: () {
-                                setState(() => _conflict = false);
-                                unawaited(_flush());
-                              },
-                              child: const Text('Keep my version'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (_saveFailed && _valid)
+                    Container(
+                      width: double.infinity,
+                      color: scheme.errorContainer,
+                      padding: const EdgeInsets.fromLTRB(20, 4, 12, 4),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.error_outline,
+                            color: scheme.onErrorContainer,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'This change has not been saved yet.',
+                              style: TextStyle(color: scheme.onErrorContainer),
                             ),
-                          ],
-                        ),
-                      if (_saveFailed && _valid)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton(
+                          ),
+                          TextButton(
                             onPressed: _closing ? null : _flush,
                             child: const Text('Retry'),
                           ),
+                        ],
+                      ),
+                    ),
+                  Expanded(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 760),
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(28, 24, 28, 48),
+                          children: [
+                            TextField(
+                              controller: _title,
+                              maxLength: 160,
+                              onChanged: _scheduleSave,
+                              readOnly: _closing || _readOnly,
+                              textInputAction: TextInputAction.next,
+                              autofocus: widget.note == null,
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.4,
+                              ),
+                              decoration: plain('Title'),
+                            ),
+                            const SizedBox(height: 12),
+                            Divider(color: scheme.outlineVariant),
+                            const SizedBox(height: 16),
+                            TextField(
+                              controller: _content,
+                              maxLength: 50000,
+                              style: TextStyle(
+                                fontSize: widget.fontSize,
+                                height: 1.6,
+                              ),
+                              onChanged: _scheduleSave,
+                              readOnly: _closing || _readOnly,
+                              minLines: 12,
+                              maxLines: null,
+                              keyboardType: TextInputType.multiline,
+                              decoration: plain('Content'),
+                            ),
+                          ],
                         ),
-                    ],
+                      ),
+                    ),
                   ),
-          ),
-        ),
+                ],
+              ),
       ),
     );
   }
