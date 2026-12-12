@@ -39,6 +39,10 @@ create a different account in each one.
 - To use Gemini with emulators, put GEMINI_API_KEY=your_key in
   functions/.secret.local and restart the Functions emulator. The other
   functions do not need a Gemini API key.
+- To deploy the updated AI function to an existing Firebase project, set the
+  GEMINI_API_KEY secret, then run:
+
+  firebase deploy --only functions:askAi --project YOUR_PROJECT_ID
 
   firebase login
   firebase functions:secrets:set GEMINI_API_KEY --project YOUR_PROJECT_ID
@@ -102,8 +106,11 @@ protected note content is held separately from the public note metadata and
 is readable only by authorized callable functions. Sharing, permission
 changes, and revocation are live. Attachments are limited to 12 per note and
 512 KB per file for Firestore storage. AI question answering considers up to
-30 personal and 30 shared notes and opens referenced notes from the workspace.
-It sends the selected content to Gemini for generation.
+30 personal and 30 shared notes according to the selected scope. It sends up
+to 10 ranked excerpts to Gemini 3.8 Flash and opens referenced notes from the
+workspace. Locked notes are excluded from workspace questions unless the user
+opts in to include up to eight previously unlocked notes. A note can also be
+summarized directly from its editor.
 
 This project intentionally targets Web. The 503107 grading brief also calls
 for a native release artifact from the same project.
