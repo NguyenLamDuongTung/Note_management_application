@@ -358,6 +358,9 @@ class _NotesPageState extends State<NotesPage> {
         return;
       }
     }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('This source note is no longer available.')),
+    );
   }
 
   Future<void> _delete(Note note) => _perform((store) async {

@@ -530,6 +530,15 @@ class _AttachmentsDialogState extends State<_AttachmentsDialog> {
   );
 }
 
+enum _AiScope {
+  all('All accessible notes'),
+  owned('My notes'),
+  shared('Shared with me');
+
+  const _AiScope(this.label);
+  final String label;
+}
+
 class _AiDialog extends StatefulWidget {
   const _AiDialog({
     required this.store,
@@ -550,6 +559,8 @@ class _AiDialog extends StatefulWidget {
 class _AiDialogState extends State<_AiDialog> {
   final _query = TextEditingController();
   Map<String, dynamic>? _result;
+  _AiScope _scope = _AiScope.all;
+  bool _includeUnlocked = false;
   String? _error;
   bool _busy = false;
 
@@ -560,9 +571,11 @@ class _AiDialogState extends State<_AiDialog> {
   }
 
   Future<void> _generate() async {
-    if (widget.note == null && _query.text.trim().isEmpty) return;
+    final question = _query.text.trim();
+    if (_busy || (widget.note == null && question.isEmpty)) return;
     setState(() {
       _busy = true;
+      _result = null;
       _error = null;
     });
     try {
@@ -571,13 +584,27 @@ class _AiDialogState extends State<_AiDialog> {
           'id': note.id,
           'password': widget.password,
         } else ...{
-          'query': _query.text.trim(),
-          'unlocked': widget.unlocked,
+          'query': question,
+          'scope': _scope.name,
+          if (_includeUnlocked)
+            'unlocked': Map.fromEntries(widget.unlocked.entries.take(8)),
         },
       });
       if (mounted) setState(() => _result = result);
-    } catch (error) {
-      if (mounted) setState(() => _error = errorMessage(error));
+    } on FirebaseFunctionsException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = switch (error.code) {
+          'internal' ||
+          'not-found' => 'Ask your notes is unavailable on this deployment.',
+          'deadline-exceeded' => 'The request timed out. Try again.',
+          _ => error.message ?? 'Could not get an answer. Try again.',
+        };
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not get an answer. Try again.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -593,18 +620,56 @@ class _AiDialogState extends State<_AiDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (widget.note == null)
+            const Text('Selected note content is sent to Gemini.'),
+            if (widget.note == null) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<_AiScope>(
+                initialValue: _scope,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Search in'),
+                items: [
+                  for (final scope in _AiScope.values)
+                    DropdownMenuItem(value: scope, child: Text(scope.label)),
+                ],
+                onChanged: _busy
+                    ? null
+                    : (scope) {
+                        if (scope != null) setState(() => _scope = scope);
+                      },
+              ),
+              const SizedBox(height: 12),
               TextField(
                 controller: _query,
+                enabled: !_busy,
                 maxLength: 500,
-                decoration: const InputDecoration(labelText: 'Question'),
+                decoration: const InputDecoration(
+                  labelText: 'Question',
+                  hintText: 'What deadlines are mentioned in my notes?',
+                ),
                 onSubmitted: (_) {
                   if (!_busy) _generate();
                 },
               ),
+              if (widget.unlocked.isNotEmpty)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _includeUnlocked,
+                  title: const Text('Include recently unlocked notes'),
+                  onChanged: _busy
+                      ? null
+                      : (value) =>
+                            setState(() => _includeUnlocked = value == true),
+                ),
+            ],
             const SizedBox(height: 12),
-            if (_busy) const LinearProgressIndicator(),
-            if (_error case final error?) Text(error),
+            if (_busy)
+              LinearProgressIndicator(
+                semanticsLabel: widget.note == null
+                    ? 'Looking through your notes'
+                    : 'Summarizing your note',
+              ),
+            if (_error case final error?)
+              Semantics(liveRegion: true, child: Text(error)),
             if (_result case final result?) ...[
               Container(
                 padding: const EdgeInsets.all(16),
