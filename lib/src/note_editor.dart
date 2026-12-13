@@ -371,11 +371,7 @@ class _NoteEditorState extends State<NoteEditor> {
                           widget.password,
                         );
                       case 'summary':
-                        await actions.ai(
-                          context,
-                          note: note,
-                          password: widget.password,
-                        );
+                        await actions.ai(context, note: note);
                     }
                   },
                   itemBuilder: (_) => [
@@ -411,14 +407,15 @@ class _NoteEditorState extends State<NoteEditor> {
                         title: Text('Attachments'),
                       ),
                     ),
-                    const PopupMenuItem(
-                      value: 'summary',
-                      child: ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.auto_awesome_outlined),
-                        title: Text('AI summary'),
+                    if (!note.locked)
+                      const PopupMenuItem(
+                        value: 'summary',
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.auto_awesome_outlined),
+                          title: Text('AI summary'),
+                        ),
                       ),
-                    ),
                   ],
                 ),
             const SizedBox(width: 8),

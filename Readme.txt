@@ -34,19 +34,17 @@ create a different account in each one.
 - For local verification or password-reset testing with production Firebase,
   use the standard Firebase-hosted email action handler. Add localhost to
   Authentication > Settings > Authorized domains if needed on your project.
-- Cloud Functions deployment requires Firebase Blaze. Gemini uses the
-  GEMINI_API_KEY secret, never a value in the Flutter configuration.
-- To use Gemini with emulators, put GEMINI_API_KEY=your_key in
-  functions/.secret.local and restart the Functions emulator. The other
-  functions do not need a Gemini API key.
-- To deploy the updated AI function to an existing Firebase project, set the
-  GEMINI_API_KEY secret, then run:
-
-  firebase deploy --only functions:askAi --project YOUR_PROJECT_ID
+- For Ask your notes and AI summary on Spark, open Firebase AI Logic in the
+  Firebase Console and choose Get started > Gemini Developer API. Keep the
+  project on Spark with no billing account attached. The Flutter web build uses
+  Gemini 3.5 Flash-Lite and the regular Firebase Web configuration. No
+  GEMINI_API_KEY or Functions deployment is needed for these two features.
+- The free model has limited quota. Google may use content sent on the free
+  tier to improve its products. Firebase Web API key restrictions must allow
+  Firebase AI Logic. The local Firebase demo project cannot call the live API.
 
   firebase login
-  firebase functions:secrets:set GEMINI_API_KEY --project YOUR_PROJECT_ID
-  firebase deploy --only firestore,functions --project YOUR_PROJECT_ID
+  firebase deploy --only firestore --project YOUR_PROJECT_ID
   flutter run -d chrome --dart-define-from-file=firebase-web.json
 
 To share a note, open its menu and choose Share by email. Enter the verified
@@ -87,7 +85,7 @@ navigation, and dialogs. FirebaseNoteStore handles Firestore queries, write
 queue feedback, preferences, and callable functions. Firebase Authentication
 manages account passwords. Firestore rules enforce per-user access and
 restrict collaborator writes to note text. Cloud Functions handle privileged
-operations, recipient lookups, attachments, protected content, and Gemini.
+operations, recipient lookups, attachments, and protected content.
 
 The personal note list is scoped to the active UID. Firestore's browser
 IndexedDB cache allows previously loaded personal notes and queued writes to
@@ -107,10 +105,9 @@ is readable only by authorized callable functions. Sharing, permission
 changes, and revocation are live. Attachments are limited to 12 per note and
 512 KB per file for Firestore storage. AI question answering considers up to
 30 personal and 30 shared notes according to the selected scope. It sends up
-to 10 ranked excerpts to Gemini 3.8 Flash and opens referenced notes from the
-workspace. Locked notes are excluded from workspace questions unless the user
-opts in to include up to eight previously unlocked notes. A note can also be
-summarized directly from its editor.
+to 10 ranked excerpts to Gemini 3.5 Flash-Lite through Firebase AI Logic.
+Referenced notes open from the workspace. Protected notes are excluded from
+AI, and other notes can be summarized from the editor.
 
 This project intentionally targets Web. The 503107 grading brief also calls
 for a native release artifact from the same project.

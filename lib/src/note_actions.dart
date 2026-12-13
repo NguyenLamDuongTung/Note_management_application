@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_ai/firebase_ai.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'account.dart';
 import 'note.dart';
+import 'note_ai.dart';
 import 'note_store.dart';
 
 class NoteActions {
@@ -142,19 +146,11 @@ class NoteActions {
   Future<void> ai(
     BuildContext context, {
     Note? note,
-    String? password,
-    Map<String, String> unlocked = const {},
     ValueChanged<String>? openNote,
   }) async {
     await showDialog<void>(
       context: context,
-      builder: (_) => _AiDialog(
-        store: store,
-        note: note,
-        password: password,
-        unlocked: unlocked,
-        openNote: openNote,
-      ),
+      builder: (_) => _AiDialog(store: store, note: note, openNote: openNote),
     );
   }
 }
@@ -530,27 +526,10 @@ class _AttachmentsDialogState extends State<_AttachmentsDialog> {
   );
 }
 
-enum _AiScope {
-  all('All accessible notes'),
-  owned('My notes'),
-  shared('Shared with me');
-
-  const _AiScope(this.label);
-  final String label;
-}
-
 class _AiDialog extends StatefulWidget {
-  const _AiDialog({
-    required this.store,
-    this.note,
-    this.password,
-    required this.unlocked,
-    this.openNote,
-  });
+  const _AiDialog({required this.store, this.note, this.openNote});
   final FirebaseNoteStore store;
   final Note? note;
-  final String? password;
-  final Map<String, String> unlocked;
   final ValueChanged<String>? openNote;
   @override
   State<_AiDialog> createState() => _AiDialogState();
@@ -558,9 +537,8 @@ class _AiDialog extends StatefulWidget {
 
 class _AiDialogState extends State<_AiDialog> {
   final _query = TextEditingController();
-  Map<String, dynamic>? _result;
-  _AiScope _scope = _AiScope.all;
-  bool _includeUnlocked = false;
+  NoteAiResult? _result;
+  AiScope _scope = AiScope.all;
   String? _error;
   bool _busy = false;
 
@@ -579,32 +557,26 @@ class _AiDialogState extends State<_AiDialog> {
       _error = null;
     });
     try {
-      final result = await widget.store.call('askAi', {
-        if (widget.note case final note?) ...{
-          'id': note.id,
-          'password': widget.password,
-        } else ...{
-          'query': question,
-          'scope': _scope.name,
-          if (_includeUnlocked)
-            'unlocked': Map.fromEntries(widget.unlocked.entries.take(8)),
-        },
-      });
+      final ai = NoteAi(widget.store);
+      final note = widget.note;
+      final result = note == null
+          ? await ai.ask(question, _scope)
+          : await ai.summarize(note.id);
       if (mounted) setState(() => _result = result);
-    } on FirebaseFunctionsException catch (error) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = switch (error.code) {
-          'internal' ||
-          'not-found' => 'Ask your notes is unavailable on this deployment.',
-          'deadline-exceeded' => 'The request timed out. Try again.',
-          _ => error.message ?? 'Could not get an answer. Try again.',
+        _error = switch (error) {
+          NoteAiException(:final message) => message,
+          QuotaExceeded() =>
+            'The free AI quota is currently exhausted. Try again later.',
+          ServiceApiNotEnabled() || InvalidApiKey() => 'Enable Gemini Developer API in Firebase AI Logic for this project.',
+          TimeoutException() => 'The request timed out. Try again.',
+          FirebaseException(code: 'permission-denied') =>
+            'You no longer have access to the selected notes.',
+          _ => 'Could not get an answer. Try again.',
         };
       });
-    } catch (_) {
-      if (mounted) {
-        setState(() => _error = 'Could not get an answer. Try again.');
-      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -620,15 +592,18 @@ class _AiDialogState extends State<_AiDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Selected note content is sent to Gemini.'),
+            const Text(
+              'Selected text is sent to Gemini’s free tier and may be used '
+              'to improve Google products. Protected notes are excluded.',
+            ),
             if (widget.note == null) ...[
               const SizedBox(height: 12),
-              DropdownButtonFormField<_AiScope>(
+              DropdownButtonFormField<AiScope>(
                 initialValue: _scope,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Search in'),
                 items: [
-                  for (final scope in _AiScope.values)
+                  for (final scope in AiScope.values)
                     DropdownMenuItem(value: scope, child: Text(scope.label)),
                 ],
                 onChanged: _busy
@@ -650,16 +625,6 @@ class _AiDialogState extends State<_AiDialog> {
                   if (!_busy) _generate();
                 },
               ),
-              if (widget.unlocked.isNotEmpty)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _includeUnlocked,
-                  title: const Text('Include recently unlocked notes'),
-                  onChanged: _busy
-                      ? null
-                      : (value) =>
-                            setState(() => _includeUnlocked = value == true),
-                ),
             ],
             const SizedBox(height: 12),
             if (_busy)
@@ -679,12 +644,11 @@ class _AiDialogState extends State<_AiDialog> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: SelectableText(
-                  result['answer'] as String,
+                  result.answer,
                   style: const TextStyle(height: 1.5),
                 ),
               ),
-              if (widget.note == null &&
-                  (result['sources'] as List? ?? []).isNotEmpty) ...[
+              if (widget.note == null && result.sources.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 Text('Sources', style: Theme.of(context).textTheme.labelLarge),
                 const SizedBox(height: 8),
@@ -692,20 +656,19 @@ class _AiDialogState extends State<_AiDialog> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final source
-                        in (result['sources'] as List? ?? []).cast<Map>())
+                    for (final source in result.sources)
                       ActionChip(
                         avatar: const Icon(
                           Icons.description_outlined,
                           size: 18,
                         ),
-                        label: Text(source['title'] as String),
+                        label: Text(source.title),
                         tooltip: 'Open note',
                         onPressed: widget.openNote == null
                             ? null
                             : () {
                                 Navigator.pop(context);
-                                widget.openNote!(source['id'] as String);
+                                widget.openNote!(source.id);
                               },
                       ),
                   ],
