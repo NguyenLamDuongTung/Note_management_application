@@ -46,7 +46,6 @@ class _NotesPageState extends State<NotesPage> {
   bool _checking = false;
   String? _labelId;
   Map<String, String> _labels = {};
-  final _unlocked = <String, String>{};
   final _subscriptions = <StreamSubscription<dynamic>>[];
   String? _syncStatus;
   Timer? _searchTimer;
@@ -184,7 +183,6 @@ class _NotesPageState extends State<NotesPage> {
       if (password == null || !mounted) return;
       final unlocked = await _actions.unlock(context, note!, password);
       if (unlocked == null || !mounted) return;
-      _unlocked[note.id] = password;
       note = unlocked;
     }
     if (!mounted) return;
@@ -418,11 +416,7 @@ class _NotesPageState extends State<NotesPage> {
     ),
   );
 
-  void _askAi() => _actions.ai(
-    context,
-    unlocked: Map.of(_unlocked),
-    openNote: _openReference,
-  );
+  void _askAi() => _actions.ai(context, openNote: _openReference);
 
   void _toggleView() {
     final next = !_grid;
