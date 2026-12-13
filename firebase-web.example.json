@@ -2,5 +2,6 @@
   "FIREBASE_PROJECT_ID": "your-firebase-project-id",
   "FIREBASE_API_KEY": "copy Firebase web apiKey here",
   "FIREBASE_APP_ID": "copy Firebase web appId here",
-  "FIREBASE_MESSAGING_SENDER_ID": "copy Firebase web messagingSenderId here"
+  "FIREBASE_MESSAGING_SENDER_ID": "copy Firebase web messagingSenderId here",
+  "FIREBASE_APP_CHECK_SITE_KEY": ""
 }

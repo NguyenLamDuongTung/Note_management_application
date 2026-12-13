@@ -10,6 +10,7 @@ dependencies:
   material_ui: ^1.1.0
   firebase_core: ^4.2.1
   firebase_ai: ^4.0.0
+  firebase_app_check: ^0.4.7
   diacritic: ^0.1.6
   firebase_auth: ^6.1.2
   cloud_firestore: ^6.1.0

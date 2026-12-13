@@ -39,6 +39,16 @@ create a different account in each one.
   project on Spark with no billing account attached. The Flutter web build uses
   Gemini 3.5 Flash-Lite and the regular Firebase Web configuration. No
   GEMINI_API_KEY or Functions deployment is needed for these two features.
+- Register the existing Firebase Web app under App Check with reCAPTCHA v3.
+  Include the deployed Hosting domain in the reCAPTCHA configuration. Put the
+  reCAPTCHA site key in FIREBASE_APP_CHECK_SITE_KEY in firebase-web.json.
+  Enter the reCAPTCHA secret only in Firebase Console.
+- For localhost, run:
+  flutter run -d chrome --web-port=7357 --dart-define-from-file=firebase-web.json --dart-define=FIREBASE_APP_CHECK_DEBUG=true
+  Submit an AI request once and register the App Check debug token printed in
+  Chrome DevTools under App Check > Apps > Manage debug tokens for the Web
+  app. Keep this token private. The debug provider works only on loopback in
+  debug builds.
 - The free model has limited quota. Google may use content sent on the free
   tier to improve its products. Firebase Web API key restrictions must allow
   Firebase AI Logic. The local Firebase demo project cannot call the live API.
