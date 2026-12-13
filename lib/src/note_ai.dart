@@ -4,7 +4,9 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:diacritic/diacritic.dart';
 import 'package:firebase_ai/firebase_ai.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import 'note.dart';
 import 'note_store.dart';
@@ -34,6 +36,52 @@ class NoteAi {
   const NoteAi(this.store);
 
   final FirebaseNoteStore store;
+
+  static Future<void>? _appCheckActivation;
+
+  static Future<void> _activateAppCheck() async {
+    const siteKey = String.fromEnvironment('FIREBASE_APP_CHECK_SITE_KEY');
+    const debug = bool.fromEnvironment('FIREBASE_APP_CHECK_DEBUG');
+    final localDebug =
+        kDebugMode &&
+        debug &&
+        const ['localhost', '127.0.0.1', '::1'].contains(Uri.base.host);
+    if (!localDebug && siteKey.trim().isEmpty) {
+      throw const NoteAiException('Set up Firebase App Check before using AI.');
+    }
+    await FirebaseAppCheck.instance.activate(
+      providerWeb: localDebug
+          ? WebDebugProvider()
+          : ReCaptchaV3Provider(siteKey.trim()),
+    );
+  }
+
+  static Future<void> _ensureAppCheck() async {
+    try {
+      await (_appCheckActivation ??= _activateAppCheck());
+    } on NoteAiException {
+      _appCheckActivation = null;
+      rethrow;
+    } catch (_) {
+      _appCheckActivation = null;
+      throw const NoteAiException(
+        'App Check could not start. Check the web provider configuration.',
+      );
+    }
+
+    try {
+      final token = await FirebaseAppCheck.instance.getToken().timeout(
+        const Duration(seconds: 12),
+      );
+      if (token != null && token.isNotEmpty) return;
+    } catch (_) {
+      // The provider can reject an unregistered debug token or web domain.
+    }
+    throw const NoteAiException(
+      'App Check could not verify this browser. Check the registered web '
+      'domain or the localhost debug token.',
+    );
+  }
 
   Future<NoteAiResult> ask(String question, AiScope scope) async {
     _checkSession();
@@ -93,6 +141,8 @@ class NoteAi {
     List<Note> selected, {
     String? question,
   }) async {
+    _checkSession();
+    await _ensureAppCheck();
     _checkSession();
     final model = FirebaseAI.googleAI().generativeModel(
       model: 'gemini-3.5-flash-lite',

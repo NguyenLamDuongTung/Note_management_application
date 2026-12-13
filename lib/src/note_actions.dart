@@ -571,6 +571,10 @@ class _AiDialogState extends State<_AiDialog> {
           QuotaExceeded() =>
             'The free AI quota is currently exhausted. Try again later.',
           ServiceApiNotEnabled() || InvalidApiKey() => 'Enable Gemini Developer API in Firebase AI Logic for this project.',
+          FirebaseAIException(:final message)
+              when message.toLowerCase().contains('app check') =>
+            'Firebase rejected App Check. Check the registered web app or '
+                'the localhost debug token.',
           TimeoutException() => 'The request timed out. Try again.',
           FirebaseException(code: 'permission-denied') =>
             'You no longer have access to the selected notes.',
